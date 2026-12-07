@@ -18,4 +18,4 @@ Start the existing instance from the EC2 console, wait for status checks, then l
 
 ## Before any separately authorized decommissioning
 
-Review each exact resource in the AWS console and identify its data and billing impact. Confirm independently that any desired backups exist and are usable; a bucket's existence does not prove a successful backup or restore. Preserve `graph-project-ec2-role`, `/pathfinding-demo`, `graph-project-backups-unique-number`, all S3 objects and any storage containing needed Compose volumes unless the user explicitly authorizes deletion of those specific resources. This checklist contains no termination or deletion commands.
+Review each exact resource in the AWS console and identify its data and billing impact. Confirm independently that any desired backups exist and are usable; a bucket's existence does not prove a successful backup or restore. Preserve the instance role, log group, backup bucket, all S3 objects and any storage containing needed Compose volumes unless the user explicitly authorizes deletion of those specific resources. This checklist contains no termination or deletion commands.

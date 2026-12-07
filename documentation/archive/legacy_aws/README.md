@@ -9,33 +9,7 @@ A lean, production-grade guide for deploying the **Social Network Pathfinding En
 
 ---
 
-## Table of Contents
-
-1. [Architectural Overview](#architectural-overview)
-2. [Target AWS Services & Justification](#target-aws-services--justification)
-3. [Pre-Launch Cost Safeguard: AWS Budget Alert](#pre-launch-cost-safeguard-aws-budget-alert)
-4. [Security Architecture & Trade-Offs](#security-architecture--trade-offs)
-   - [Host Secrets (.env.prod) vs. Secrets Manager](#host-secrets-envprod-vs-secrets-manager)
-   - [Ingress Architecture: Caddy Reverse Proxy & Automatic HTTPS](#ingress-architecture-caddy-reverse-proxy--automatic-https-0-extra-cost)
-   - [Hostname Requirements & Verification (<EC2_PUBLIC_IP>.sslip.io)](#hostname-requirements--verification-ec2_public_ipsslipio)
-   - [Safe TLS Certificate & State Persistence across Container Restarts](#safe-tls-certificate--state-persistence-across-container-restarts)
-   - [Network Isolation: Strict Internal-Only Database & Application Ports](#network-isolation-strict-internal-only-database--application-ports)
-   - [SSH Host-Key Verification & Independent Fingerprint Auditing](#ssh-host-key-verification--independent-fingerprint-auditing)
-5. [Resource Sizing & Memory Planning](#resource-sizing--memory-planning)
-6. [Windows / Git Bash Environment Compatibility Notes](#windows--git-bash-environment-compatibility-notes)
-7. [Step-by-Step AWS Setup Commands (Git Bash & PowerShell)](#step-by-step-aws-setup-commands-git-bash--powershell)
-   - [Step 1: Amazon S3 (Dataset Storage)](#step-1-amazon-s3-dataset-storage)
-   - [Step 2: Amazon ECR (Container Registry)](#step-2-amazon-ecr-container-registry)
-   - [Step 3: Amazon CloudWatch (Centralized Logs)](#step-3-amazon-cloudwatch-centralized-logs)
-   - [Step 4: AWS IAM (Least-Privilege Roles & Policies)](#step-4-aws-iam-least-privilege-roles--policies)
-   - [Step 5: Amazon EC2 (Host Instance & Security Groups)](#step-5-amazon-ec2-host-instance--security-groups)
-8. [GitHub Actions CI/CD with OIDC Setup](#github-actions-cicd-with-oidc-setup)
-9. [Host Provisioning, Healthchecks & Automated Rollback](#host-provisioning-healthchecks--automated-rollback)
-10. [Ongoing Charges After EC2 is Stopped](#ongoing-charges-after-ec2-is-stopped)
-11. [Troubleshooting & Runbook](#troubleshooting--runbook)
-12. [Teardown & Cleanup Procedures](#teardown--cleanup-procedures)
-
----
+For the maintained single-host deployment and restart procedure, see the [AWS runbook](../../../deploy/aws/README.md).
 
 ## Architectural Overview
 
@@ -596,7 +570,7 @@ curl -vI "https://${DOMAIN_NAME}/health" 2>&1 | grep -E "SSL certificate verify 
 5. **CloudWatch Logs:**
    - Free tier includes 5 GB ingestion and storage. Standard pricing is $0.03/GB-month thereafter. Our 14-day retention policy prevents accumulation.
 
-**Rule of Thumb:** Stopping the EC2 instance reduces ongoing charges from ~$30.39/month down to **~$2.50/month**. To reach **$0.00/month**, execute the [Teardown Procedures](#teardown--cleanup-procedures).
+**Rule of Thumb:** Stopping the EC2 instance reduces ongoing charges from ~$30.39/month down to **~$2.50/month**. To reach **$0.00/month**, execute the Teardown Procedures.
 
 ---
 

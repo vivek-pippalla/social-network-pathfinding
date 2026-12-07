@@ -5,7 +5,7 @@ All notable changes to the Social Network Pathfinding project since the `pre-reb
 ## [v1.0.0] - Unreleased / Rebuild Milestone
 
 ### Security & Authentication
-- **Argon2id Password Storage:** Replaced legacy insecure hashing with `argon2-cffi` using pinned memory, time, and parallelism parameters.
+- **Argon2id Password Storage:** Replaced legacy insecure hashing with `argon2-cffi` using the pinned library defaults.
 - **JWT Ephemeral Tokens:** Replaced unverified tokens with standard HS256 JSON Web Tokens (`PyJWT`) with a 30-minute lifespan, subject DB verification, and timezone-aware UTC timestamps.
 - **Credential Separation:** Segregated user authentication credentials into dedicated private `(:Account)` nodes that own public `(:User)` nodes; private emails and password hashes are structurally inaccessible to graph traversals and public user endpoints.
 - **Strict Input Validation:** Enforced Pydantic v2 schemas across all payloads, including RFC-compliant email validation, normalized lowercase emails, and password complexity requirements distinct from user identity.
@@ -22,7 +22,7 @@ All notable changes to the Social Network Pathfinding project since the `pre-reb
 ### Ingestion Pipeline
 - **Checksum Integrity Verification:** Added SHA-256 pre-verification for Stanford SNAP dataset archives; corrupted files are halted before opening database sessions or modifying schema/graph state.
 - **Resilient Parsing:** Sanitized edge list parsing to filter malformed lines, non-conforming IDs, self-loops, and duplicate edges.
-- **Preservation of Registered Users:** Ingestion reset isolates `(:User {source: 'snap'})` deletions, preserving registered application users and friendships across ingestion runs.
+- **Preservation of Registered Users:** Ingestion reset isolates `(:User {source: 'snap'})` deletions, preserving registered users (reset removes relationships incident to deleted SNAP nodes).
 
 ### Operational Reliability & Deployment
 - **Standardized Error Envelopes:** Unified API error responses under `{ "error": { "code", "message", "request_id", "details" } }`.
@@ -33,5 +33,4 @@ All notable changes to the Social Network Pathfinding project since the `pre-reb
 ### Testing & Verification
 - **Multi-Layer Test Suite:** 177 unit/contract tests and 36 live-service integration tests against real Neo4j 5.12 and Redis 7 containers.
 - **Independent BFS Oracle:** Verified Cypher shortest-path hop counts against an independent Python BFS implementation.
-- **Verified Latency Benchmarks:** Recorded local performance on the SNAP dataset (18.6ms cold Neo4j, 14.9ms warm Redis cache).
-
+- **Verified Latency Benchmarks:** The December AWS run and its measurement boundaries are recorded in [Testing](docs/TESTING.md#aws-pathfinding-benchmark).

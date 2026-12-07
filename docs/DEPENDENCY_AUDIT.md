@@ -1,4 +1,6 @@
-# Runtime dependency audit
+# Historical Phase 0 runtime dependency audit
+
+This November 2 record describes the legacy authentication dependencies. The current implementation uses PyJWT. Later point-in-time scan results are in the [verification record](TESTING.md).
 
 Audit run: 2026-11-02, using Python 3.11.14 from the existing Conda `graph` environment.
 

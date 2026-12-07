@@ -3,7 +3,7 @@
 The ingestion CLI downloads `facebook_combined.txt.gz` from the official SNAP
 dataset endpoint on first use and checks its SHA-256 before opening a Neo4j
 write transaction. The downloaded archive is cached at this path locally, but
-is excluded from Git and Docker build contexts.
+the `data/` cache path is excluded from Git and the Docker build context. A separate tracked archive at `scripts/facebook_combined.txt.gz` independently matches the pinned digest. The default CLI reads from `data/`.
 
 - Source: [SNAP social circles: Facebook](https://snap.stanford.edu/data/ego-Facebook.html)
 - Download: <https://snap.stanford.edu/data/facebook_combined.txt.gz>
