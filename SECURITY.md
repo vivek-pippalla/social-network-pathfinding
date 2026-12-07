@@ -7,7 +7,7 @@ This document details the threat model, security controls, cryptographic standar
 ## 1. Authentication & Account Security
 
 - **Credential Isolation:** Passwords and email addresses are stored exclusively in dedicated private `(:Account)` nodes, separate from public `(:User)` profile nodes. Public user profile queries, graph searches, and recommendation algorithms have no structural access to credential properties.
-- **Password Storage:** Passwords are hashed using **Argon2id** (`argon2-cffi`) with pinned memory, time, and parallelism parameters. Plaintext passwords are never logged, cached, or persisted.
+- **Password Storage:** Passwords are hashed using **Argon2id** (`argon2-cffi`) using the pinned library defaults. Plaintext passwords are never logged, cached, or persisted.
 - **Timing-Attack Mitigation:** Login attempts for non-existent email addresses verify the submitted password against a precomputed dummy Argon2id hash (cached via `@lru_cache`) before returning `401 UNAUTHENTICATED`. This performs a password-hash operation on both paths to reduce timing differences; it does not promise perfectly constant response time.
 - **Input Validation:** User registration strictly validates email format (`EmailStr`), display name length (1 to 100 characters), and password complexity (10 to 128 characters, distinct from name and email).
 
@@ -17,8 +17,8 @@ This document details the threat model, security controls, cryptographic standar
 
 - **Ephemeral Access Tokens:** Tokens use JSON Web Tokens (JWT) signed with **HS256** via `PyJWT`. The signing algorithm is pinned to prevent algorithm-confusion attacks (e.g. `none` algorithm exploits).
 - **Token Claims:** Every token carries standard claims: `sub` (user ID), `iat` (issued-at UTC timestamp), and `exp` (expiration UTC timestamp).
-- **Short Lifespan:** Access tokens are strictly time-bounded to 30 minutes (`ACCESS_TOKEN_EXPIRE_MINUTES=30`).
-- **Subject Verification:** A valid cryptographic signature is immediately invalidated if the user specified in the `sub` claim has been removed from the graph.
+- **Short Lifespan:** Access tokens expire after a configurable interval, 30 minutes by default (`ACCESS_TOKEN_EXPIRE_MINUTES=30`).
+- **Subject Verification:** Protected requests check the subject against Neo4j and reject tokens for removed users.
 
 ---
 
@@ -75,3 +75,7 @@ If you discover a security vulnerability within this project, please report it p
 1. **Do Not Open a Public Issue:** Never disclose potential security flaws publicly in GitHub Issues or Discussions.
 2. **Contact:** Email the repository maintainer directly with details and reproduction steps.
 3. **Safe Demonstration:** Include a concise proof-of-concept using synthetic data. Never include production secrets, database credentials, or real user tokens in vulnerability reports.
+
+## Recorded checks
+
+Ruff lint and format, the tracked-file detect-secrets baseline and the runtime pip-audit scan passed in recorded verification. Docker Scout reported zero critical and zero PyPI CVEs after remediation, with high-severity upstream operating-system findings remaining. Scan results describe the versions and advisory data at scan time. [Testing record](docs/TESTING.md)

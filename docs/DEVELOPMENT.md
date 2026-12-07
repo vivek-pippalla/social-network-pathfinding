@@ -7,7 +7,7 @@ This guide covers local environment setup, configuration options, code layering 
 ## 1. Local Environment Setup
 
 ### 1.1 Prerequisites
-- **Python:** 3.11+
+- **Python:** 3.11 (CI and runtime image)
 - **Docker & Docker Compose:** Docker Engine 24.0+ / Compose v2.20+
 - **Git:** 2.30+
 
@@ -85,7 +85,7 @@ python -m app.cli ingest
 python -m app.cli reset-cache
 
 # 4. Generate a disposable test user for demo purposes
-python -m app.cli demo-user
+python -m app.cli demo-user --email demo@example.test
 ```
 
 ---
@@ -104,11 +104,9 @@ app/
 └── services/        # Business logic, authorization, cache orchestration
 ```
 
-### Mandatory Rules
-1. **Router Separation:** Routers parse HTTP requests and return Pydantic responses. Routers never query the database or Redis directly.
-2. **Service Ownership:** All business logic (e.g. self-friendship rejection, path cache coordination) resides in `app/services/`. Services never touch FastAPI request objects.
-3. **Repository Purity:** All Cypher queries reside in `app/repositories/`. Every query must be parameterized. String concatenation in Cypher queries is strictly prohibited.
-4. **Credential Isolation:** Credentials (`Account`) must never be combined with public profiles (`User`).
+HTTP dependencies validate the JWT and look up its subject. Services coordinate repository calls, caching and ownership rules. Repository transactions bind caller input as parameters. The bounded path query inserts a validated server-side integer as the Cypher depth literal. Schema creation and readiness checks also use the database driver outside the repository layer.
+
+Configuration validates the application environment and rejects known placeholder signing keys and database passwords. The explicit test signing secret is valid only in test mode. The production overlay sets `APP_ENV=prod` and disables the OpenAPI UI. Compose uses `REDIS_PASSWORD` to construct the container connection URL.
 
 ---
 
@@ -147,7 +145,7 @@ git ls-files -z | xargs -0 detect-secrets-hook --baseline .secrets.baseline
 
 ## 6. Branch Protection & CI Configuration
 
-All pull requests targeting `main` must pass the automated GitHub Actions pipeline.
+Pull requests targeting `main` trigger CI. Repository settings govern whether checks are required before merging.
 
 ### Required Checks on `main`
 Configure GitHub repository branch protection rules to require these 7 status checks:

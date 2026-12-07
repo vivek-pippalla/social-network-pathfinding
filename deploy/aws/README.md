@@ -1,6 +1,6 @@
 # AWS Demonstration Deployment Runbook
 
-This directory contains the deployment kit, IAM policies, Compose overlays, and operational scripts for the single-host AWS demonstration. The deployment was verified in `ap-southeast-2` on Ubuntu 24.04 / `m7i-flex.large`. The EC2 instance is currently **stopped, not terminated**; the application is offline. The previously verified HTTPS endpoint was `https://3.25.91.158.sslip.io/`, but the public IP can change after a stop/start.
+This directory contains the deployment kit, IAM policies, Compose overlays, and operational scripts for the single-host AWS demonstration. The deployment was verified in `ap-southeast-2` on Ubuntu 24.04 / `m7i-flex.large`. The EC2 instance is currently **stopped, not terminated**; the application is offline. The public IP can change after a stop/start.
 
 ---
 
@@ -8,9 +8,9 @@ This directory contains the deployment kit, IAM policies, Compose overlays, and 
 
 - **Host:** Single EC2 instance running **Ubuntu 24.04** (the configured environment uses `m7i-flex.large`, 8 GiB RAM).
 - **Network Ingress:** EC2 security group allows HTTP and HTTPS and restricts SSH. Caddy terminates HTTPS. API, Neo4j and Redis are not published publicly.
-- **Durable State:** Compose named volumes on the EC2 host store Neo4j and monitoring data. An S3 bucket is configured for graph backups; this documentation does not assert an unverified backup schedule, retention period, or restore test.
+- **Durable State:** Compose named volumes on the EC2 host store Neo4j and monitoring data. An S3 bucket is configured for graph backups; the November isolated restore is documented in the [verification record](../../docs/aws-deployment-demo.md#backup-and-isolated-restore).
 - **Logging & Monitoring:** `deploy/aws/docker-compose.aws.yml` configures Docker's `awslogs` driver for API, Caddy, Neo4j and Redis to `/pathfinding-demo` in `ap-southeast-2`. CloudWatch Agent was not installed. Prometheus and Grafana run under the Compose `monitoring` profile and bind to host loopback only.
-- **Identity & Security:** The EC2 instance used role `graph-project-ec2-role`. Do not put credentials or secret values in documentation.
+- **Identity & Security:** The EC2 instance used an IAM instance role. Do not put credentials or secret values in documentation.
 
 The running deployment returned `HTTP/2 200` and `{"status":"ok"}` from its health endpoint. CloudWatch Live Tail showed fresh application logs; Logs Insights queries ran successfully and visualizations were created for requests/minute, average API latency, status codes, most-used endpoints and pathfinding activity. Prometheus was healthy, with both configured scrape targets `UP`; Grafana reported database status `ok` and served the provisioned dashboard `Social Network API Observability`. These are historical verification results from when the instance was running.
 
@@ -23,7 +23,7 @@ ssh -i /path/to/<KEY_PAIR_NAME>.pem ubuntu@<CURRENT_PUBLIC_IP>
 cd social-network-pathfinding
 ```
 
-If SSH is denied, confirm the current client IP is still allowed by the restricted SSH security-group rule. Refresh any DNS or sslip.io URL references for the new IP. Starting EC2 incurs compute charges; stopping it later stops compute charges, but attached EBS storage and retained AWS services may continue to incur charges.
+If SSH is denied, confirm the current client IP is still allowed by the restricted SSH security-group rule. Update DNS to the current IP. For an IP-derived hostname, set `SITE_ADDRESS=<current-ip>.sslip.io` in the existing private `.env` before bringing up Compose. For a stable DNS name, keep the matching hostname in `SITE_ADDRESS`. The AWS template defaults to plain HTTP on `:80`. Starting EC2 incurs compute charges; stopping it later stops compute charges, but attached EBS storage and retained AWS services may continue to incur charges.
 
 ## 3. Start the production Compose stack
 
@@ -31,21 +31,20 @@ Use the existing private `.env` on the instance. Do not replace it with the exam
 
 ```bash
 docker compose config -q
-docker compose up -d --build
+docker compose --profile edge up -d
 docker compose ps
-curl -fsS https://<CURRENT_HOSTNAME_OR_IP>/health
-curl -fsS https://<CURRENT_HOSTNAME_OR_IP>/health/ready
-BASE_URL=https://<CURRENT_HOSTNAME> bash deploy/aws/scripts/verify.sh
+curl -fsS https://<CURRENT_HOSTNAME>/health
+curl -fsS https://<CURRENT_HOSTNAME>/health/ready
 ```
 
-For the IP-based HTTPS hostname, use the currently valid hostname/certificate setup from the instance; the former `3.25.91.158.sslip.io` address is historical. If readiness fails, inspect `docker compose logs --tail=100 api neo4j redis caddy`. Do not use `down -v`: it deletes named data volumes.
+Replace the hostname placeholders before executing the probes. The optional verification script also registers test accounts. Use it when that application-state change is intended. If readiness fails, inspect `docker compose logs --tail=100 api neo4j redis caddy`. Do not use `down -v`: it deletes named data volumes.
 
 ### Enable Prometheus and Grafana
 
 The Compose file already publishes Prometheus on `127.0.0.1:9090` and Grafana on `127.0.0.1:3000`. Set non-placeholder `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` in the existing `.env` only if they are not already configured, then start the monitoring profile:
 
 ```bash
-docker compose --profile monitoring up -d
+docker compose --profile edge --profile monitoring up -d
 docker compose ps prometheus grafana
 ```
 
@@ -65,7 +64,7 @@ Then browse to `http://127.0.0.1:9090` (Prometheus) and `http://127.0.0.1:3000` 
 
 The AWS overlay assigns Docker's `awslogs` driver to API, Caddy, Neo4j and Redis, using region `AWS_REGION` and group `CW_LOG_GROUP` (default `/pathfinding-demo`). The driver uses non-blocking mode and a 4 MiB buffer. The instance role needs the log-stream write permissions defined for the existing log group. The CloudWatch Agent is not part of this setup.
 
-In the CloudWatch console, select `ap-southeast-2` and **Logs > Live Tail**, then select `/pathfinding-demo` to watch fresh container output. In **Logs Insights**, select the same group and a relevant time range. API request logs are JSON with `message`, `route`, `status`, and `duration_ms`; example queries:
+In the CloudWatch console, select `ap-southeast-2` and **Logs > Live Tail**, then select `/pathfinding-demo` to watch fresh container output. In **Logs Insights**, select the same group and a relevant time range. Timestamped API request logs include level, request ID, method, `message`, `route`, `status`, and `duration_ms`; example queries:
 
 ```text
 fields @timestamp, route, status, duration_ms
@@ -100,7 +99,16 @@ fields @timestamp, route, status
 | stats count(*) as path_requests by bin(1m)
 ```
 
-Use Logs Insights **Visualization** to chart the time-binned request query, average latency, grouped status codes, endpoint counts, and path-request activity. CloudWatch dashboard widgets created during the deployment included requests/minute, average latency, HTTP status codes, most-used endpoints and pathfinding activity. Queries execute over retained log events; no retention duration is asserted here.
+For the most-used endpoints, aggregate the same request events by route:
+
+```text
+filter message = "http_request"
+| stats count(*) as requests by route
+| sort requests desc
+| limit 10
+```
+
+Use Logs Insights **Visualization** to chart the time-binned request query, average latency, grouped status codes, endpoint counts, and path-request activity. Saved analyses and visualizations during the deployment included requests/minute, average latency, HTTP status codes, most-used endpoints and pathfinding activity. The observed retention setting was one week. Counts include probes and scrapes.
 
 ---
 
@@ -113,7 +121,7 @@ Older launch checklists and initial HTTP-only instructions are superseded by the
 ## 6. Operational scripts and data safety
 
 - **`deploy/aws/scripts/bootstrap-ec2.sh`**: Installs Docker Engine, Compose v2, Git, jq, AWS CLI, and configures swap only on hosts with at most 2 GiB RAM. Supports Ubuntu 24.04.
-- **`deploy/aws/scripts/backup-to-s3.sh`**: Uploads one identified dump and verifies downloaded S3 object bytes against SHA-256.
+- **`deploy/aws/scripts/backup-to-s3.sh`** uses `BACKUP_BUCKET` and `AWS_REGION`, runs the offline local backup, and uploads the dump, checksum and Neo4j version metadata under a timestamped prefix. It checks object length and metadata, downloads the uploaded object and verifies its digest.
 - **`deploy/aws/scripts/restore-from-s3.sh <UTC_TIMESTAMP>`**: Downloads exactly one dump for the timestamp, verifies it, and requires explicit confirmation before replacing current graph data.
 - **`deploy/aws/scripts/verify.sh`**: Set `GRAPH_START_ID` and `GRAPH_END_ID` to known connected dataset nodes to check pathfinding and cache; otherwise these checks are reported as skipped. Rate-limit probing is opt-in with `--test-rate-limit`.
 
@@ -131,7 +139,7 @@ To stop the application safely while keeping its data, stop the Compose services
 docker compose stop
 ```
 
-Stopping EC2 reduces compute charges but does not remove the EBS volume, S3 backups, CloudWatch log group, or IAM role. Preserve the instance and named volumes if you expect to resume. Do not run `docker compose down -v`, remove volumes, or terminate EC2 as a cost-saving step. Backups are handled explicitly by `deploy/aws/scripts/backup-to-s3.sh`; a restore replaces the application graph database and requires confirmation. No backup schedule, retention period, or successful restore test is asserted here.
+Stopping EC2 reduces compute charges but does not remove the EBS volume, S3 backups, CloudWatch log group, or IAM role. Preserve the instance and named volumes if you expect to resume. Do not run `docker compose down -v`, remove volumes, or terminate EC2 as a cost-saving step. Backups are handled explicitly by `deploy/aws/scripts/backup-to-s3.sh`; a restore replaces the application graph database and requires confirmation. Backup scheduling and current object availability require separate verification.
 
 ## 7. Safe shutdown and cleanup
 

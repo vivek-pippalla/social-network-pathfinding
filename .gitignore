@@ -50,3 +50,6 @@ docs/*
 .phase7-pip-audit-cache/
 .venv/
 uv.lock
+
+# Unreviewed local screenshot originals
+/evidence/Screenshot*.png

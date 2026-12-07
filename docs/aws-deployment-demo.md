@@ -1,30 +1,39 @@
-# AWS Demonstration Deployment & Verification Record
+# AWS deployment verification
 
-This record captures the operator-provided deployment facts and verification results for the AWS demonstration. The runbook is maintained in [`deploy/aws/README.md`](../deploy/aws/README.md).
+The operator verified a single Sydney EC2 instance (`graph-project-server`, `m7i-flex.large`, Ubuntu 24.04). Docker Compose ran Caddy, FastAPI, Neo4j and Redis. The operator recorded ECR as the registry. The captured Compose listing shows a local API image tag. Registry provenance requires the image digest or publishing record.
 
-## Current status
+HTTPS served application traffic. Both `/health` and `/health/ready` returned 200, Neo4j and Redis reported healthy, and Caddy blocked public `/metrics` while internal scraping worked. The operator stopped the instance after the 2 December benchmark. Its public IP may change on restart. [Restart and hostname procedure](../deploy/aws/README.md#2-resume-the-stopped-instance)
 
-- The EC2 instance in `ap-southeast-2` is **stopped, not terminated**. The application is currently offline.
-- The deployment used Ubuntu 24.04, instance type `m7i-flex.large`, FastAPI, Neo4j, Redis, Caddy and Docker Compose.
-- The previously used HTTPS endpoint was `https://3.25.91.158.sslip.io/`. Its health endpoint returned `HTTP/2 200` and `{"status":"ok"}` while the instance was running. The address may change after restart; this endpoint must not be presented as currently available.
-- The deployment used EC2 role `graph-project-ec2-role`, S3 graph-backup bucket `graph-project-backups-unique-number`, CloudWatch Logs group `/pathfinding-demo`, and a security group with HTTP/HTTPS ingress and restricted SSH.
-- No credentials or secret environment values are recorded here.
+![Compose startup status for the graph application](../evidence/reviewed/compose-health.png)
 
-## Verified deployment and monitoring
+The startup output shows Redis, Neo4j and API health and the Caddy container starting. The operator separately verified Caddy health and public HTTPS.
 
-| Area | Recorded result |
-|---|---|
-| HTTPS health | Returned HTTP/2 200 and `{"status":"ok"}` while running. |
-| Docker logging | `awslogs` overlay sent API, Caddy, Neo4j and Redis container logs to `/pathfinding-demo` in `ap-southeast-2`. CloudWatch Live Tail displayed fresh application logs. CloudWatch Agent was not installed. |
-| CloudWatch Logs Insights | Queries executed successfully. Visualizations created for API requests per minute, average API latency, HTTP status codes, most-used API endpoints and pathfinding activity. |
-| Prometheus | Started with the Compose monitoring profile, accessed through an SSH tunnel, health endpoint healthy; Prometheus self-monitoring and API scrape targets were both `UP`. API metrics were collected from `/metrics`. |
-| Grafana | Started with the monitoring profile and accessed through an SSH tunnel. Health endpoint reported database status `ok`; provisioned dashboard was `Social Network API Observability`. |
-| Grafana panels | Request rate, HTTP error rate, HTTP latency percentiles, path cache hit ratio and Neo4j query latency p95. |
+## Monitoring
 
-Prometheus and Grafana were bound to host loopback by the Compose configuration and were not publicly exposed. Dashboard query definitions are in [`monitoring/grafana/dashboards/sample-dashboard.json`](../monitoring/grafana/dashboards/sample-dashboard.json).
+Docker's non-blocking `awslogs` driver delivered API, Caddy, Neo4j and Redis streams to CloudWatch using the instance role. The CloudWatch Agent was unnecessary for these container logs. The November console capture shows one-week retention. Historical events may have expired. The API emits timestamped JSON access events with log level, request ID, method, route, status and duration in milliseconds. Live Tail and Logs Insights displayed request and infrastructure events.
 
-## Not established by this record
+![CloudWatch requests aggregated by minute on 21 November](../evidence/reviewed/request-counts.png)
 
-The EC2 host was stopped after verification. No claim is made here that the service is currently reachable. The exact current public IP, EBS volume size/type and deletion behavior, CloudWatch retention period, S3 lifecycle/backup schedule, or a successful restore drill are not confirmed by the supplied deployment evidence. The existence of the backup bucket does not by itself establish that a current backup is available or restorable. Check the AWS console and the actual objects before relying on recovery.
+This historical count includes health probes and metrics scrapes alongside user traffic. Saved analyses covered request count per minute, average duration, status, popular routes and path activity. [Query examples](../deploy/aws/README.md#4-cloudwatch-logs-and-queries)
 
-No automatic teardown is authorized by this document. Preserve the stopped instance, attached data volumes, IAM role, log group, bucket and all existing backup objects unless a separately reviewed operation explicitly authorizes a change.
+Prometheus scraped itself and `api:5000/metrics` every 15 seconds. Both targets were UP. Grafana reported its database healthy and served the provisioned Social Network API Observability dashboard. The monitoring profile binds both UIs to loopback for access through SSH tunnels. HTTP counters and duration histograms support traffic, status-class and latency panels. Application instrumentation also records Neo4j operation duration, path-cache outcomes, path-service duration, friendship mutations, auth failures and rate-limit rejections. The provisioned panels query request rate, HTTP 5xx percentage, HTTP p50/p95/p99 latency, path-cache hit ratio and per-operation Neo4j p95. The December metrics inspection yielded no cache samples from which to calculate a ratio. [Dashboard queries](../monitoring/grafana/dashboards/sample-dashboard.json)
+
+## Backup and isolated restore
+
+On 21 November 2026, the operator uploaded `backups/20261121T053645Z/neo4j-20261121T053645Z-39731.dump` to S3, independently downloaded it, compared hashes and loaded the dump into a separate Docker volume using Neo4j 5.12.0. A temporary Neo4j server accepted Cypher reads against the restored graph.
+
+| Snapshot measurement | Production | Restored |
+|---|---:|---:|
+| Total nodes | 4,043 | 4,043 |
+| Total relationships | 88,242 | 88,242 |
+| SNAP users | 4,039 | 4,039 |
+
+![Live and restored graph counts compared across three measures](../evidence/reviewed/counts.png)
+
+These counts include the mutable application graph. They establish aggregate agreement. The operator removed the temporary container and volume, preserved the production volume and verified API, database, Redis and Caddy health after the drill.
+
+**Size reconciliation.** The supplied notes call 261.7 MiB the dump size. The summary explicitly labels it as data *processed* by the dump operation. The host listing reports `4.5M` for the named dump. The exact S3 object length in bytes was unavailable. [Processed size](../evidence/reviewed/dump-processed.png) · [File listing](../evidence/reviewed/dump-listing.png)
+
+The operator compared the local file and independent S3 download. Both displayed SHA-256 `d0b5335f59b35a6fc25f84538bc5a9374b3cf22c5e1ce88998cd77548cdea996`, consistent with the supplied notes. This audit reviewed the comparison screenshot. The original November dump was unavailable for a new hash calculation.
+
+[Integrity comparison](../evidence/reviewed/digest.png) · [Isolated restore summary](../evidence/reviewed/restore.png) · [Operational scripts and target selection](../deploy/aws/README.md#6-operational-scripts-and-data-safety)

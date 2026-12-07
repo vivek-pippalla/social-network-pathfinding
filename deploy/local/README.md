@@ -24,9 +24,8 @@ docker compose run --rm api python -m app.cli ingest
 ```
 
 The first ingestion downloads the SNAP archive directly from Stanford, verifies
-its pinned SHA-256, and then writes it to Neo4j. The archive is excluded from Git
-and the Docker build context because SNAP does not provide a clear dataset
-redistribution license. The API is available at `http://127.0.0.1:5000/`.
+its pinned SHA-256, and then writes it to Neo4j. The default cache under `data/` is ignored. A separate tracked copy under
+`scripts/` matches the pinned digest. The API is available at `http://127.0.0.1:5000/`.
 
 To enable monitoring, set non-placeholder `GRAFANA_ADMIN_USER` and
 `GRAFANA_ADMIN_PASSWORD` values in `.env`, then run
@@ -95,16 +94,7 @@ stops the API and database, and runs
 It starts the database and API afterward. Do not restore into a database whose
 current data you need to keep; make a backup first.
 
-The command forms above were checked against Neo4j's official [offline Docker
-dump/load guide](https://neo4j.com/docs/operations-manual/current/docker/dump-load/)
-and [dump](https://neo4j.com/docs/operations-manual/current/backup-restore/offline-backup/)
-and [load](https://neo4j.com/docs/operations-manual/current/backup-restore/restore-dump/)
-reference pages. The current Compose pin remains Neo4j `5.12.0`. Neo4j's release
-archive lists `5.26.32` (released 9 October 2026) as the latest 5.x release; that
-is a proposed pin only. A version change needs a separate approval and a tested
-backup/restore migration. These are the current manual pages, not version-locked
-5.12.0 documentation; the exact commands against the pinned image remain
-unverified until the image can be run locally.
+The Compose pin is Neo4j 5.12.0. See the [recorded isolated restore](../../docs/aws-deployment-demo.md#backup-and-isolated-restore) for the historical drill, and distinguish it from a restore into the configured application volume.
 
 ## Operator settings
 

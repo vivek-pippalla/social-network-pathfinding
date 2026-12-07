@@ -6,21 +6,21 @@ This guide covers the container topology, production-like Compose configurations
 
 ## 1. Container Topology & Compose Profiles
 
-The stack is orchestrated using Docker Compose across three configuration profiles:
+The stack is orchestrated using Docker Compose with a base file, a local override and an explicitly selected production overlay:
 
 ```mermaid
 flowchart TD
-  subgraph Edge Network
+  subgraph edge["Edge network"]
     Caddy[Caddy Reverse Proxy<br/>Port 80/443]
   end
 
-  subgraph App Bridge Network
+  subgraph appnet["Application bridge"]
     API[FastAPI Container<br/>social-network-api:local]
     Neo4j[(Neo4j 5.12<br/>Community Edition)]
     Redis[(Redis 7<br/>Volatile LRU)]
   end
 
-  subgraph Monitoring Network
+  subgraph monitoring["Optional monitoring services"]
     Prom[Prometheus<br/>Port 9090]
     Graf[Grafana<br/>Port 3000]
   end
@@ -53,7 +53,7 @@ Production-like deployments use an uncommitted, host-isolated `.env` file config
 
 ```bash
 # On the production host:
-cp .env.example .env
+cp -n .env.example .env
 chmod 600 .env
 ```
 
@@ -61,7 +61,7 @@ chmod 600 .env
 
 | Variable | Recommended Production Setting | Description |
 |---|---|---|
-| `APP_ENV` | `prod` | Enforces production error handling and security headers. |
+| `APP_ENV` | `prod` | Selects production mode and rejects the explicit test signing secret. The production overlay also disables docs. |
 | `ENABLE_DOCS` | `false` | Disables `/docs` and `/openapi.json` from public inspection. |
 | `SECRET_KEY` | *(Random 32-byte hex)* | JWT signing key. Must not contain sample or placeholder text. |
 | `NEO4J_PASSWORD` | *(Random 24-byte hex)* | Password for internal Neo4j database user. |
@@ -93,7 +93,7 @@ bash deploy/local/deploy.sh
 
 ## 4. Backup & Disaster Recovery
 
-Neo4j Community Edition requires offline database locks for physical dumps. The system provides atomic backup and confirmation-gated restore scripts.
+Neo4j Community Edition requires offline database locks for physical dumps. The system provides offline backup and confirmation-gated restore scripts.
 
 ### 4.1 Creating a Database Backup
 ```bash
@@ -101,8 +101,8 @@ bash deploy/local/backup.sh [output_directory]
 ```
 - Gracefully stops `api` and `neo4j` to prevent concurrent write transactions.
 - Executes `neo4j-admin database dump neo4j` via a disposable helper container writing to a dedicated backup volume.
-- Copies the resulting `.dump` archive to the host directory (default: `./backups/neo4j-<timestamp>.dump`).
-- Automatically cleans up staging volumes and brings the services back online.
+- Copies the resulting `.dump` archive to the host directory (default: `./backups/neo4j-<timestamp>-<pid>.dump`).
+- Records a SHA-256 sidecar and Neo4j version metadata and restarts the services.
 
 ### 4.2 Restoring from Backup
 Restoring overwrites existing graph data and requires explicit typed confirmation to prevent accidental loss:
@@ -110,7 +110,7 @@ Restoring overwrites existing graph data and requires explicit typed confirmatio
 ```bash
 bash deploy/local/restore.sh backups/neo4j-20261104T000000Z-1234.dump
 ```
-- Prompts: `This replaces the Neo4j database. Type RESTORE <dump-name> to continue:`
+- Requires the exact confirmation `RESTORE APPLICATION neo4j FROM <dump-name>` after checksum and version validation.
 - Validates the confirmation string.
 - Stops `api` and `neo4j`.
 - Mounts the dump archive read-only into `/restore` and executes:
@@ -137,7 +137,7 @@ curl -f http://127.0.0.1:5000/health/ready
 |---|---|---|
 | **API fails on startup** | Missing or placeholder secret in `.env`. | Verify `SECRET_KEY`, `NEO4J_PASSWORD`, and `REDIS_PASSWORD` are populated and do not contain sample substrings. |
 | **503 on path queries** | Neo4j query timeout exceeded (>5s) or database down. | Check `docker compose logs neo4j`. Verify memory allocation (`NEO4J_HEAP_MAX`). |
-| **Slow path query response** | Redis cache missed or Redis service unreachable. | Verify Redis connectivity via `docker compose exec redis redis-cli -a "$REDIS_PASSWORD" ping`. |
+| **Slow path query response** | Redis cache missed or Redis service unreachable. | Verify Redis health via `docker compose ps redis` and inspect cache error events. |
 | **429 on login/search** | Fixed-window rate limit threshold reached. | Wait for the 60-second window to expire; inspect `Retry-After` response header. |
 
 ---
@@ -145,5 +145,6 @@ curl -f http://127.0.0.1:5000/health/ready
 ## 6. Operational Limitations
 
 - **Single Host Scope:** The Compose configurations are designed for a single physical or virtual host. Multi-region replication, distributed database clustering, and high-availability failover groups are out of scope.
-- **Offline Backup Window:** Because Neo4j Community does not support online live dumps, running `backup.sh` or `restore.sh` causes a brief planned downtime (approx. 5-15 seconds) while the database engine is paused.
-- **Verification Status:** Behavioral tests for deployment and backup scripts are authored but unverified because the available Windows Bash launcher could not run them. Live Docker deployment and backup/restore behavior are also unverified because Docker engine access was unavailable.
+- **Offline Backup Window:** Because Neo4j Community does not support online live dumps, running `backup.sh` or `restore.sh` causes a brief planned downtime while the database engine is paused.
+- **Recorded operations:** Earlier drills exercised container persistence, rollback, Redis degradation and Neo4j recovery. [Testing record](TESTING.md)
+- **AWS:** Follow the [restart runbook](../deploy/aws/README.md) and [isolated restore record](aws-deployment-demo.md).
