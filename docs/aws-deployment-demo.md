@@ -10,6 +10,8 @@ The startup output shows Redis, Neo4j and API health and the Caddy container sta
 
 ## Monitoring
 
+Current-source qualification (8 December review): the runtime defaults to two Uvicorn worker processes, but the metric setup has no explicit Prometheus multiprocess aggregation. A scrape can therefore observe one worker's registry. This is a possible contributor to incomplete samples, not a reproduced explanation of the December observation.
+
 Docker's non-blocking `awslogs` driver delivered API, Caddy, Neo4j and Redis streams to CloudWatch using the instance role. The CloudWatch Agent was unnecessary for these container logs. The November console capture shows one-week retention. Historical events may have expired. The API emits timestamped JSON access events with log level, request ID, method, route, status and duration in milliseconds. Live Tail and Logs Insights displayed request and infrastructure events.
 
 ![CloudWatch requests aggregated by minute on 21 November](../evidence/reviewed/request-counts.png)

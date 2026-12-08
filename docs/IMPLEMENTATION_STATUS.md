@@ -13,3 +13,13 @@ The application runs as one FastAPI service with Neo4j and Redis. The most recen
 | Performance | Authenticated bounded path query | Initial 173.34 ms, repeated p50 13.19 ms and p95 19.90 ms over 30 sequential requests. Initial cache state uncontrolled. |
 
 The [testing record](TESTING.md) keeps individual runs, limitations and security scan results. The [deployment record](aws-deployment-demo.md) distinguishes original dataset size, backup snapshot counts and observed operational measurements. Scaling limits, independent clean-machine reproduction, recurring backup execution and record-by-record restoration equivalence remain unverified.
+
+## Documentation and interview review — 8 December 2026
+
+Reviewed application routes, services, repositories, validation, security, cache/rate-limit policy, test sources, CI, deployment files and all nine reviewed evidence screenshots. Recalculated the bundled archive SHA-256 and counted 4,039 user IDs and 88,234 distinct edge rows using read-only PowerShell operations. Created the [interview report](../INTERVIEW_PREPARATION_REPORT.md) and [quick reference](../INTERVIEW_QUICK_REFERENCE.md); consolidated the private [learning collection](../documentation/README.md).
+
+Corrected documentation distinctions around timeout status (504), transaction-timeout coverage, production Compose file selection, profile email normalization, and historical versus current verification. Source-review limitations include separate graph commit/cache invalidation, stale cached names after rename, cache keys omitting depth, restore scripts not explicitly invalidating Redis, and process-local metrics with two runtime workers. These findings were not reproduced as new runtime defects.
+
+No application source, dependencies or tests were changed. No services, cloud operations, benchmark or test suite were run for this documentation task. Python is unavailable on PATH and the existing virtual environment points to an inaccessible interpreter; Python-based documentation checks require a working interpreter. Historical execution results above remain historical.
+
+Read-only PowerShell validation checked 201 local file/anchor links across 33 documents successfully; `git diff --check -- docs` passed. The private `documentation/` collection and some `docs/` references remain ignored by the existing Git configuration, so their local updates are not all visible in a normal Git diff. Ignore rules were not changed.

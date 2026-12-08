@@ -40,7 +40,7 @@ flowchart TD
   Applied automatically during local `docker compose up`. Binds ports exclusively to `127.0.0.1` (`api`: 5000, `neo4j`: 7474/7687, `redis`: 6379) and enables volume bind-mounts for live code reloading.
 - **`docker-compose.prod.yml` (Production-Like):**
   Enforces production boundaries:
-  - Disables host port publishing for database and cache.
+  - Leaves database and cache ports unpublished when selecting base + production files without the development override. It does not remove ports inherited from an explicitly included development override.
   - Adds `caddy` as the public entrypoint on `:80` and `:443` under the `edge` profile (`profiles: [edge]`; requires `--profile edge` or `COMPOSE_PROFILES=edge` to activate).
   - Disables API documentation (`ENABLE_DOCS=false`).
   - Routes traffic through a dedicated `edge` subnet (`172.29.0.0/24`).
@@ -82,7 +82,7 @@ bash deploy/local/deploy.sh
 ### How the Rollback Mechanism Operates:
 1. **Pre-Deployment Tagging:** Identifies the currently running API container, inspects its image SHA, and tags it with a unique rollback marker: `social-network-api:rollback-<pid>-<timestamp>`.
 2. **Container Rebuild:** Builds the updated API image first via `docker compose build api` (if build fails, the running stack is untouched and deployment halts). On build success, starts the stack via `docker compose up --detach --no-build`.
-3. **Readiness Probing:** Polls `http://127.0.0.1:5000/health/ready` (checking database connectivity and Redis availability) up to 30 attempts at 2-second intervals.
+3. **Readiness Probing:** Polls `/health/ready` up to 30 attempts at 2-second intervals. The origin is `BASE_URL` when supplied, otherwise `http://localhost` for the edge profile or `http://127.0.0.1:5000`. Neo4j must be reachable; Redis degradation still returns 200, so this check does not establish login availability.
 4. **Automatic Rollback:** If the health probe fails or times out:
    - Restores the previous image tag.
    - Restarts the container with the original image.
@@ -135,9 +135,10 @@ curl -f http://127.0.0.1:5000/health/ready
 
 | Symptom | Cause | Remediation Runbook |
 |---|---|---|
-| **API fails on startup** | Missing or placeholder secret in `.env`. | Verify `SECRET_KEY`, `NEO4J_PASSWORD`, and `REDIS_PASSWORD` are populated and do not contain sample substrings. |
-| **503 on path queries** | Neo4j query timeout exceeded (>5s) or database down. | Check `docker compose logs neo4j`. Verify memory allocation (`NEO4J_HEAP_MAX`). |
-| **Slow path query response** | Redis cache missed or Redis service unreachable. | Verify Redis health via `docker compose ps redis` and inspect cache error events. |
+| **API fails on startup** | Invalid configuration or unavailable Neo4j. | Check sanitized startup logs. Settings validate signing-key/database-password lengths and known placeholder values; Compose requires a Redis password. |
+| **503 on path queries** | Neo4j connectivity/session unavailable. | Check readiness, connection configuration and `docker compose logs neo4j`. |
+| **504 on path queries** | Recognized Neo4j transaction timeout. | Inspect query shape, graph degree and database resource pressure; the configured wrapper defaults to 5 seconds. |
+| **Slow path query response** | Possible cache miss, dependency delay, expensive traversal or transport overhead. | Correlate request ID, application duration, cache outcomes and repository timing before assigning a cause. |
 | **429 on login/search** | Fixed-window rate limit threshold reached. | Wait for the 60-second window to expire; inspect `Retry-After` response header. |
 
 ---
@@ -148,3 +149,5 @@ curl -f http://127.0.0.1:5000/health/ready
 - **Offline Backup Window:** Because Neo4j Community does not support online live dumps, running `backup.sh` or `restore.sh` causes a brief planned downtime while the database engine is paused.
 - **Recorded operations:** Earlier drills exercised container persistence, rollback, Redis degradation and Neo4j recovery. [Testing record](TESTING.md)
 - **AWS:** Follow the [restart runbook](../deploy/aws/README.md) and [isolated restore record](aws-deployment-demo.md).
+- **Metrics across workers:** The runtime defaults to two Uvicorn processes, while metrics use process-local registries without explicit Prometheus multiprocess aggregation. Scrapes may observe different workers; do not assume complete totals or infer a hit ratio from absent samples.
+- **Restore cache state:** The restore script replaces Neo4j data but does not explicitly reset the Redis path namespace. Validate cache freshness as part of recovery; do not assume image or database restore makes cached paths current.

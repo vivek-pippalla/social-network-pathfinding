@@ -42,7 +42,7 @@ Represents public persona and graph connectivity.
 #### `(:Account)`
 Represents private authentication credentials. Strictly decoupled from the public graph.
 - `email_normalized` (`STRING`, **Unique**): Trimmed, lowercased email string.
-- `email` (`STRING`): Original formatted email address.
+- `email` (`STRING`): Email returned on the owner's profile. API registration trims and lowercases it before storage; original formatting is not preserved by that route.
 - `password_hash` (`STRING`): Argon2id password hash generated with argon2-cffi defaults.
 - `created_at` (`DATETIME`): UTC timestamp of account registration.
 
@@ -81,10 +81,10 @@ FOR (u:User) ON (u.name_lower);
 
 ## 3. Core Cypher Query Shapes
 
-Graph repositories execute parameterized reads and writes in managed transactions with a configurable timeout (`NEO4J_QUERY_TIMEOUT_SECONDS=5` by default). Schema setup uses its own write transaction. Registration creates both nodes and the ownership edge atomically. Ingestion commits batches independently.
+Graph, user and ingestion repositories execute parameterized reads and writes in managed transactions with a configurable timeout (`NEO4J_QUERY_TIMEOUT_SECONDS=5` by default). Account repository and schema callbacks do not use this timeout wrapper. Registration creates both nodes and the ownership edge atomically. Ingestion commits batches independently.
 
 ### 3.1 Bounded Shortest Path
-Depth limit is parameterized as a literal in Cypher (Neo4j requires literal depth bounds):
+The depth limit is inserted as a validated positive integer literal in the current Cypher query syntax. Endpoint IDs are bound parameters:
 
 ```cypher
 MATCH (a:User {id: $start_id}), (b:User {id: $end_id})
@@ -127,7 +127,7 @@ RETURN lo.id AS low_id, hi.id AS high_id
 ```
 
 ### 3.5 Name Search
-Utilizes the text index on `name_lower`:
+Uses `CONTAINS` on the indexed `name_lower` property. The index is provisioned; inspect the execution plan before claiming a particular query uses it:
 
 ```cypher
 MATCH (u:User)
