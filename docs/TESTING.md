@@ -64,6 +64,7 @@ On 2 December 2026 the EC2 host made authenticated HTTPS requests to `GET /api/v
 |---|---:|
 | Initial request (one sample) | 173.34 ms |
 | Repeated requests | 30 sequential |
+| Total path requests | 31 (one initial plus 30 repeats) |
 | Repeated p50 | 13.19 ms |
 | Repeated p95 | 19.90 ms |
 | Initial divided by repeated median | 13.14× |
